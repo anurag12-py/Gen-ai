@@ -1,0 +1,77 @@
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+let map = L.map('map').setView([30.7046, 76.7179], 12);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+let routeLayer;
+let marker1, marker2;
+
+async function getRoutes() {
+
+    const source = document.getElementById("source").value;
+    const destination = document.getElementById("destination").value;
+
+    const res = await fetch("http://127.0.0.1:5000/predict", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ source, destination })
+    });
+
+    const data = await res.json();
+
+    // SHOW ROUTE INFO
+    document.getElementById("result").style.display = "block";
+
+    let html = "";
+    data.routes.forEach(r => {
+        html += `<p><b>${r.name}</b> - ${r.distance}km | ${r.traffic}</p>`;
+    });
+
+    document.getElementById("routes").innerHTML = html;
+    document.getElementById("best").innerText = "Best: " + data.best.name;
+    document.getElementById("explanation").innerText = data.explanation;
+
+    // 🗺️ DRAW MAP ROUTE
+    drawRoute(data.start, data.end);
+}
+
+async function drawRoute(start, end) {
+
+    const API_KEY = "YOUR_API_KEY"; // 🔑 replace this
+
+    const response = await fetch(
+        `https://api.openrouteservice.org/v2/directions/driving-car?api_key=${API_KEY}`,
+        {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                coordinates: [start, end]
+            })
+        }
+    );
+
+    const data = await response.json();
+
+    const coords = data.routes[0].geometry.coordinates;
+
+    const latlngs = coords.map(c => [c[1], c[0]]);
+
+    // Remove old route
+    if (routeLayer) map.removeLayer(routeLayer);
+    if (marker1) map.removeLayer(marker1);
+    if (marker2) map.removeLayer(marker2);
+
+    // Draw new route
+    routeLayer = L.polyline(latlngs, { color: 'blue', weight: 5 }).addTo(map);
+
+    // Add markers
+    marker1 = L.marker([start[1], start[0]]).addTo(map).bindPopup("Start").openPopup();
+    marker2 = L.marker([end[1], end[0]]).addTo(map).bindPopup("Destination");
+
+    map.fitBounds(routeLayer.getBounds());
+}
+</script>
